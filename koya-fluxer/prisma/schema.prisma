@@ -1,0 +1,167 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model GuildConfig {
+  guildId          String   @id
+  prefix           String   @default("^^")
+  language         String   @default("fr")
+
+  // Bienvenue & Départ
+  welcomeEnabled   Boolean  @default(false)
+  welcomeChannelId String?
+  welcomeMessage   String   @default("Bienvenue {user} sur {server} !")
+  goodbyeEnabled   Boolean  @default(false)
+  goodbyeChannelId String?
+  goodbyeMessage   String   @default("{user} a quitté le serveur.")
+  autoRoleIds      String[] @default([])
+
+  // Modération & Auto-mod
+  modLogChannelId  String?
+  antiSpamEnabled  Boolean  @default(false)
+  antiLinkEnabled  Boolean  @default(false)
+
+  // Logs du Serveur (granulaires)
+  serverLogChannelId  String?
+  perEventChannels    Json     @default("{}")
+  channelSpecificLogs Json     @default("{}")
+  logEvents           Json     @default("{\"MESSAGE_UPDATE\":true,\"MESSAGE_DELETE\":true,\"MESSAGE_DELETE_BULK\":true,\"MESSAGE_PIN\":true,\"MESSAGE_UNPIN\":true,\"MEMBER_JOIN\":true,\"MEMBER_LEAVE\":true,\"ROLE_GIVEN\":true,\"ROLE_REMOVED\":true,\"NICKNAME_UPDATE\":true,\"MEMBER_BAN\":true,\"MEMBER_UNBAN\":true,\"MEMBER_TIMEOUT\":true,\"GUILD_UPDATE\":true,\"CHANNEL_CREATE\":true,\"CHANNEL_DELETE\":true,\"CHANNEL_UPDATE\":true,\"ROLE_CREATE\":true,\"ROLE_DELETE\":true,\"ROLE_UPDATE\":true,\"VOICE_JOIN\":true,\"VOICE_LEAVE\":true,\"VOICE_MOVE\":true,\"THREAD_CREATE\":true,\"THREAD_DELETE\":true,\"INVITE_CREATE\":true,\"INVITE_DELETE\":true}")
+  ignoredChannels     String[] @default([])
+  ignoredRoles        String[] @default([])
+  showPreviousRoles   Boolean  @default(true)
+  showIdsInLogs       Boolean  @default(true)
+
+  // Système de Tickets
+  ticketEnabled          Boolean  @default(false)
+  ticketCategoryId       String?
+  ticketSupportRoleId    String?
+  ticketPanelChannelId   String?
+  ticketPanelTitle       String   @default("Support & Tickets")
+  ticketPanelDescription String   @default("Utilisez la commande ^^ticket [sujet] ou cliquez ci-dessous pour ouvrir un ticket.")
+
+  // Niveaux & XP
+  xpEnabled        Boolean  @default(true)
+  xpRate           Float    @default(1.0)
+  levelUpChannelId String?
+
+  // Économie
+  economyEnabled   Boolean  @default(true)
+  dailyAmount      Int      @default(250)
+
+  customCommands   CustomCommand[]
+  roleRewards      LevelRoleReward[]
+  infractions      Infraction[]
+  tickets          Ticket[]
+  embeds           EmbedTemplate[]
+  reactionRoles    ReactionRole[]
+  trackedSources   TrackedSource[]
+}
+
+// Suivi GitHub / YouTube / Twitch / Kick / TikTok
+model TrackedSource {
+  id            String   @id @default(cuid())
+  guildId       String
+  platform      String   // GITHUB | YOUTUBE | TWITCH | KICK | TIKTOK
+  identifier    String   // owner/repo | channelId|@handle | username | slug
+  displayName   String?
+  channelId     String   // salon de notification Fluxer
+  enabled       Boolean  @default(true)
+  // Options : commits, releases, live, videos...
+  options       Json     @default("{}")
+  // État pour éviter les doublons (dernier id vu, statut live, etc.)
+  lastState     Json     @default("{}")
+  lastCheckedAt DateTime?
+  createdAt     DateTime @default(now())
+  guild         GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, platform, identifier])
+  @@index([enabled])
+}
+
+model MemberProfile {
+  id        String    @id @default(cuid())
+  guildId   String
+  userId    String
+  username  String?
+  xp        Int       @default(0)
+  level     Int       @default(0)
+  balance   Int       @default(0)
+  bank      Int       @default(0)
+  lastDaily DateTime?
+  lastWork  DateTime?
+  messages  Int       @default(0)
+
+  @@unique([guildId, userId])
+}
+
+model LevelRoleReward {
+  id      String      @id @default(cuid())
+  guildId String
+  level   Int
+  roleId  String
+  guild   GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+}
+
+model CustomCommand {
+  id       String      @id @default(cuid())
+  guildId  String
+  trigger  String
+  response String
+  guild    GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([guildId, trigger])
+}
+
+model Infraction {
+  id          String      @id @default(cuid())
+  guildId     String
+  targetId    String
+  moderatorId String
+  type        String
+  reason      String?
+  createdAt   DateTime    @default(now())
+  guild       GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+}
+
+model Ticket {
+  id        String      @id @default(cuid())
+  guildId   String
+  channelId String      @unique
+  creatorId String
+  subject   String?
+  status    String      @default("OPEN")
+  createdAt DateTime    @default(now())
+  closedAt  DateTime?
+  guild     GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+}
+
+model EmbedTemplate {
+  id          String      @id @default(cuid())
+  guildId     String
+  name        String
+  channelId   String
+  title       String?
+  description String?
+  color       String      @default("#6366f1")
+  footer      String?
+  imageUrl    String?
+  sentAt      DateTime?
+  guild       GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+}
+
+model ReactionRole {
+  id        String      @id @default(cuid())
+  guildId   String
+  channelId String
+  messageId String
+  emoji     String
+  roleId    String
+  guild     GuildConfig @relation(fields: [guildId], references: [guildId], onDelete: Cascade)
+
+  @@unique([messageId, emoji])
+}
